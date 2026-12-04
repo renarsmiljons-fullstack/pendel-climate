@@ -1,0 +1,3 @@
+# What the Pi needs to talk to the real devices. Tests and the simulator need neither.
+bleak>=0.22
+aioairctrl==0.3.1

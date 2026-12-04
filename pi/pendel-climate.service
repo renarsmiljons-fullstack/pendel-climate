@@ -1,0 +1,18 @@
+[Unit]
+Description=Bedroom climate service (sensors, history, humidifier, local API for the board)
+After=bluetooth.target network-online.target
+
+[Service]
+WorkingDirectory=@DIR@
+ExecStart=@DIR@/.venv/bin/python -m climate
+Restart=always
+RestartSec=30
+# The Pi has 1 GB of memory and the board comes first. If this service grows, systemd stops it,
+# never Chromium.
+MemoryHigh=72M
+MemoryMax=96M
+CPUQuota=30%
+Nice=10
+
+[Install]
+WantedBy=default.target

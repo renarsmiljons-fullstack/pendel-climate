@@ -1,0 +1,140 @@
+# How to connect the hardware
+
+Follow these steps on the Raspberry Pi `pendel-board` when the sensors and the humidifier arrive. Run every command in the Raspberry Pi Connect remote shell, as the normal user.
+
+Each step ends with a check. Do not go on until the check passes. Steps 2 and 3 change the Pi. Every other step before step 6 only reads.
+
+## Before you start
+
+- Write `1` and `2` on the two SwitchBot sensors.
+- Put batteries in both sensors.
+- Set up the humidifier in the Philips Air+ app, so that it is on the home Wi-Fi.
+- In the router, give the humidifier a fixed IP address. Note the address.
+- Fill the humidifier with distilled or demineralised water.
+
+## 1. Record the Pi's memory before any change
+
+```bash
+free -h
+```
+
+Note the `available` and the swap `used` values. You compare against them in step 8.
+
+## 2. Install the service
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/renarsmiljons-fullstack/pendel-climate/stable/pi/setup.sh | bash
+```
+
+Check:
+
+```bash
+curl -s http://127.0.0.1:8081/climate
+```
+
+The answer contains `"state": "not_set_up"`. Within 5 minutes, the board shows a **Bedroom** tab.
+
+## 3. Switch Bluetooth on
+
+The Pi's Bluetooth radio is switched off today.
+
+```bash
+rfkill unblock bluetooth
+bluetoothctl power on
+```
+
+Check:
+
+```bash
+bluetoothctl show | grep Powered
+```
+
+The line reads `Powered: yes`. Then watch the board for a few minutes. If train times stop updating, Bluetooth is disturbing the Wi-Fi. Run `bluetoothctl power off` and stop here.
+
+## 4. Find the two sensors
+
+Put Sensor 1 next to the Pi and leave Sensor 2 in another room.
+
+```bash
+cd ~/pendel-climate && .venv/bin/python -m climate --discover
+```
+
+The list shows every SwitchBot meter in range, strongest signal first. The first address is Sensor 1. Bring Sensor 2 next to the Pi, run the command again, and note the second address.
+
+## 5. Calibrate the sensors against the Beurer HM 16
+
+1. Put both sensors and the Beurer HM 16 side by side, away from the humidifier and the radiator.
+2. Wait 2 hours.
+3. Run the `--discover` command again and read the Beurer.
+4. For each sensor, calculate the offset: the Beurer's humidity minus the sensor's humidity.
+
+## 6. Write the config file
+
+```bash
+mkdir -p ~/.config/pendel-climate
+nano ~/.config/pendel-climate/config.json
+```
+
+```json
+{
+  "sensors": [
+    {"id": 1, "address": "AA:BB:CC:DD:EE:01", "humidity_offset": 0.0},
+    {"id": 2, "address": "AA:BB:CC:DD:EE:02", "humidity_offset": 0.0}
+  ]
+}
+```
+
+Use your addresses and offsets. Leave the humidifier out for now.
+
+```bash
+systemctl --user restart pendel-climate
+```
+
+Check: after 5 minutes, the board's **Bedroom** screen shows a reading for both sensors. Then put Sensor 1 by the bed and Sensor 2 on the other side of the room. Wait 5 minutes and check both readings again from where the sensors now sit.
+
+## 7. Connect the humidifier
+
+```bash
+cd ~/pendel-climate && .venv/bin/python -m climate --check-humidifier 192.168.10.50
+```
+
+Use the humidifier's address. The answer is a `Status(...)` line with `power`, `target`, and `humidity`. If the answer is `No answer from the humidifier.`, switch the humidifier off and on at the wall and try again.
+
+When the humidifier answers, set the board's mode first. On the **Bedroom** screen, tap **Manual**. Then add the humidifier to `config.json`:
+
+```json
+  "humidifier": {"host": "192.168.10.50"}
+```
+
+Restart the service as in step 6. In **Manual** mode the service reads the humidifier and sends only one command: it sets the humidifier's own target to 50 %.
+
+Check: the **Bedroom** screen shows `Manual` and whether the humidifier is running. Switch the humidifier on and off by hand. The screen follows within 5 minutes.
+
+Then tap **Auto** and stay for the first hour. The humidifier switches on below 40 % at Sensor 1 and off at 45 %.
+
+## 8. Measure what the service costs
+
+Run these commands after one day:
+
+```bash
+systemctl --user show pendel-climate -p MemoryCurrent -p CPUUsageNSec
+free -h
+```
+
+`MemoryCurrent` stays below 72 MB. Compare `free -h` with step 1. If swap `used` grew by more than about 100 MB, or the board feels slower, stop the service and tell Claude:
+
+```bash
+systemctl --user disable --now pendel-climate pendel-climate-update.timer
+```
+
+## If something goes wrong
+
+| What you see | What to do |
+| --- | --- |
+| The board shows `Climate service not answering` | Run `systemctl --user status pendel-climate` and `journalctl --user -u pendel-climate -n 30`. |
+| A sensor shows no reading | Check its battery and its address in `config.json`. Run `--discover` next to the Pi. |
+| `Humidifier not answering` for more than 15 minutes | Switch the humidifier off and on at the wall. The fault is a known one on the Philips side. |
+| `Water tank empty` | Refill the tank with distilled or demineralised water. |
+| Train times stop updating after step 3 | Run `bluetoothctl power off`. A USB Bluetooth adapter then replaces the built-in radio. |
+
+To remove everything: run the `disable` command above, then delete `~/pendel-climate`, `~/.config/pendel-climate`, and `~/.local/share/pendel-climate`.
