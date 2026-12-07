@@ -1,7 +1,8 @@
 """The local API the board calls. It listens on 127.0.0.1 only.
 
 GET  /climate?range=24h|7d|30d   everything the Bedroom view shows
-POST /mode   {"mode": "auto" | "manual" | "off"}
+POST /mode    {"mode": "auto" | "manual" | "off"}
+POST /boost   {"on": true} starts a 3-hour run, {"on": false} stops it
 
 Only the board's own page may call it from a browser (CORS). The target is not settable here.
 """
@@ -43,18 +44,32 @@ def make_handler(service):
             self._send(200, service.snapshot(range_name))
 
         def do_POST(self):
-            if urlparse(self.path).path != "/mode":
+            path = urlparse(self.path).path
+            if path not in ("/mode", "/boost"):
                 return self._send(404, {"error": "not found"})
             try:
                 length = int(self.headers.get("Content-Length") or 0)
-                mode = json.loads(self.rfile.read(min(length, 1000)) or b"{}").get("mode")
-            except (ValueError, AttributeError):
-                mode = None
-            if mode not in control.MODES:
-                return self._send(400, {"error": f"mode must be one of {', '.join(control.MODES)}"})
-            service.set_mode(mode)
+                sent = json.loads(self.rfile.read(min(length, 1000)) or b"{}")
+            except ValueError:
+                sent = None
+            if not isinstance(sent, dict):
+                sent = {}
+            if path == "/mode":
+                mode = sent.get("mode")
+                if mode not in control.MODES:
+                    return self._send(400, {"error": f"mode must be one of {', '.join(control.MODES)}"})
+                service.set_mode(mode)
+                service.wake()
+                return self._send(200, {"mode": mode})
+            on = sent.get("on")
+            if not isinstance(on, bool):
+                return self._send(400, {"error": "on must be true or false"})
+            if on and not service.start_run():
+                return self._send(409, {"error": "a 3-hour run starts only while Auto is paused"})
+            if not on:
+                service.stop_run()
             service.wake()
-            self._send(200, {"mode": mode})
+            self._send(200, {"boost": service.snapshot()["humidifier"]["boost"]})
 
         def log_message(self, *args):   # no access log: it would only wear the SD card
             pass

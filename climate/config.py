@@ -1,7 +1,8 @@
 """Settings. The humidity target is fixed here on purpose: it is not changeable from the board.
 
 40-45 % relative humidity is the agreed bedroom target; 50 % is the conservative ceiling at which
-the humidifier is always switched off, whatever else is going on.
+the mist is always stopped, whatever else is going on. Auto holds the target during the night
+hours only, and during a 3-hour run started from the board.
 """
 from __future__ import annotations
 
@@ -10,16 +11,30 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-TARGET_LOW = 40          # % RH: below this the humidifier is switched on
-TARGET_HIGH = 45         # % RH: at or above this it is switched off
-UPPER_LIMIT = 50         # % RH: any sensor at or above this forces it off at once
-DEVICE_CEILING = 50      # % RH: target set on the humidifier itself, so it stops alone if the Pi goes quiet
+TARGET_LOW = 40          # % RH: the driest sensor below this starts the mist
+TARGET_HIGH = 45         # % RH: the driest sensor at or above this stops it
+UPPER_LIMIT = 50         # % RH: any sensor at or above this stops the mist at once
+NIGHT_START_HOUR = 18    # Stockholm time: Auto controls from this hour ...
+NIGHT_END_HOUR = 9       # ... until this hour the next morning
+RUN_SECONDS = 3 * 3600   # how long a run started from the board lasts
+
+# The service never switches the humidifier on or off: that makes it beep. It changes the
+# humidifier's own humidity target instead, which is silent and takes effect in about 30 seconds.
+MIST_TARGET = 70         # % RH: this target on the humidifier starts the mist
+IDLE_TARGET = 30         # % RH: this target stops it (the lowest the humidifier accepts)
 
 SAMPLE_SECONDS = 300     # one reading per sensor is stored every 5 minutes
 SCAN_SECONDS = 12        # how long Bluetooth listens each time (the radio is shared with Wi-Fi)
 FRESH_SECONDS = 900      # a reading older than this is not trusted for control
-MIN_SWITCH_SECONDS = 600 # at least this long between two power commands (the ceiling ignores it)
+MIN_CHANGE_SECONDS = 600 # at least this long between two changes (the ceiling ignores it)
 KEEP_DAYS = 400          # older readings are deleted
+
+# The humidifier is slow now and then: an answer can take 20 to 30 seconds, and two in a row can be lost.
+ANSWER_SECONDS = 40      # how long one request may take
+RETRY_SECONDS = 30       # at least this long from one unanswered request to the next
+SILENT_SECONDS = 90      # without any answer for this long, it is reported as not answering
+POLL_SECONDS = 60        # how often its status is read while it answers
+CONFIRM_SECONDS = 30     # how soon it is read again after a change
 
 API_HOST = "127.0.0.1"   # local only: no other device can reach the API
 API_PORT = 8081
@@ -44,7 +59,6 @@ class Sensor:
 class Config:
     sensors: tuple[Sensor, ...] = ()
     humidifier_host: str | None = None
-    primary: int = 1              # the sensor that control follows; the other one takes over if it goes quiet
     db: Path = field(default_factory=lambda: HOME / "climate.db")
 
 
@@ -57,5 +71,5 @@ def load(path: Path = CONFIG_FILE) -> Config:
     sensors = tuple(Sensor(int(s["id"]), s["address"].upper(), float(s.get("humidity_offset", 0)))
                     for s in raw.get("sensors", []))
     host = (raw.get("humidifier") or {}).get("host") or None
-    return Config(sensors=sensors, humidifier_host=host, primary=int(raw.get("primary", 1)),
+    return Config(sensors=sensors, humidifier_host=host,
                   db=Path(raw["db"]) if raw.get("db") else HOME / "climate.db")

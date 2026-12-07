@@ -98,7 +98,7 @@ Check: after 5 minutes, the board's **Bedroom** screen shows a reading for both 
 cd ~/pendel-climate && .venv/bin/python -m climate --check-humidifier 192.168.10.50
 ```
 
-Use the humidifier's address. The answer is a `Status(...)` line with `power`, `target`, and `humidity`. If the answer is `No answer from the humidifier.`, switch the humidifier off and on at the wall and try again.
+Use the humidifier's address. The command only reads. The humidifier is slow now and then, so the command waits up to 90 seconds and asks several times. The answer is a `Status(...)` line with `power`, `target`, and `misting`. If the answer is `No answer from the humidifier in 90 seconds.`, switch the humidifier off and on at the wall and try again.
 
 When the humidifier answers, set the board's mode first. On the **Bedroom** screen, tap **Manual**. Then add the humidifier to `config.json`:
 
@@ -106,11 +106,18 @@ When the humidifier answers, set the board's mode first. On the **Bedroom** scre
   "humidifier": {"host": "192.168.10.50"}
 ```
 
-Restart the service as in step 6. In **Manual** mode the service reads the humidifier and sends only one command: it sets the humidifier's own target to 50 %.
+Restart the service as in step 6. In **Manual** mode the service reads the humidifier and sends nothing at all.
 
-Check: the **Bedroom** screen shows `Manual` and whether the humidifier is running. Switch the humidifier on and off by hand. The screen follows within 5 minutes.
+Check: the **Bedroom** screen shows `Phone app in control`. In the Philips app, set the target humidity to 70 % and then to 30 %. The mist starts and stops, and the screen follows within about 2 minutes.
 
-Then tap **Auto** and stay for the first hour. The humidifier switches on below 40 % at Sensor 1 and off at 45 %.
+Leave the humidifier switched on. The service never switches it on or off, because that makes it beep. The service starts and stops the mist with the humidifier's own humidity target: 70 % starts the mist, and 30 % stops it. If the humidifier is switched off, Auto cannot control it, and the screen says `Humidifier is off`.
+
+Then tap **Auto**. What happens next depends on the time:
+
+- Between 18:00 and 09:00, Auto controls. Stay for the first hour. The mist starts when the driest sensor is below 40 %, and stops when the driest sensor reaches 45 %.
+- Between 09:00 and 18:00, Auto is paused, and the screen says `Paused until 18:00`. Tap **Start 3-hour run** to watch Auto control now. Tap **Stop run** to end the run.
+
+While the config file has no sensors, the service sends nothing to the humidifier in any mode.
 
 ## 8. Measure what the service costs
 
@@ -133,8 +140,12 @@ systemctl --user disable --now pendel-climate pendel-climate-update.timer
 | --- | --- |
 | The board shows `Climate service not answering` | Run `systemctl --user status pendel-climate` and `journalctl --user -u pendel-climate -n 30`. |
 | A sensor shows no reading | Check its battery and its address in `config.json`. Run `--discover` next to the Pi. |
-| `Humidifier not answering` for more than 15 minutes | Switch the humidifier off and on at the wall. The fault is a known one on the Philips side. |
-| `Water tank empty` | Refill the tank with distilled or demineralised water. |
+| `Humidifier silent` for more than 15 minutes | Look at the humidifier first. If it mists, stop the mist in the Philips app: the service cannot stop it now. Then switch the humidifier off and on at the wall. The fault is a known one on the Philips side. |
+| `Humidifier is off` | Switch the humidifier on by hand. The service never switches it on. |
+| `Too humid` | Nothing. The mist is stopped until every sensor reads below 50 %. |
+| `Paused until 18:00` in Auto | Nothing. Auto controls from 18:00 to 09:00. Tap **Start 3-hour run** to control now. |
+| The humidifier beeps | Tell Claude. The service must never switch the power, so a beep without a hand on the humidifier is a fault. |
+| `Tank empty` | Refill the tank with distilled or demineralised water. |
 | Train times stop updating after step 3 | Run `bluetoothctl power off`. A USB Bluetooth adapter then replaces the built-in radio. |
 
 To remove everything: run the `disable` command above, then delete `~/pendel-climate`, `~/.config/pendel-climate`, and `~/.local/share/pendel-climate`.

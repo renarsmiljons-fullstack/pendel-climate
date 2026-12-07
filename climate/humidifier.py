@@ -1,33 +1,45 @@
-"""The Philips HU1510 humidifier, over its local encrypted CoAP interface (the `aioairctrl` package).
+"""The Philips HU1509 humidifier, over its local encrypted CoAP interface (the `aioairctrl` package).
 
 Keys are the ones the community Home Assistant integration uses for HU1509/HU1510.
-The connection is known to drop now and then because of a bug on the Philips side, so every call
-opens a fresh connection, has a timeout, and reports failure instead of raising. Control is built
-so that an unreachable humidifier is safe: it keeps regulating itself against DEVICE_CEILING.
+
+The service reads the status and changes one value only: the humidity target. It never sends the
+power key, because switching power makes the humidifier beep. There is no code here that can.
+
+The humidifier is slow now and then: an answer can take 20 to 30 seconds, and two requests in a
+row can be lost. So every call opens a fresh connection, has a timeout, sends its request once,
+and reports failure instead of raising. The caller reads the status again before it sends anything
+a second time.
 """
 from __future__ import annotations
 
 import asyncio
+import time
 from dataclasses import dataclass
 
-POWER = "D03102"          # 1 on, 0 off
+from . import config
+
+POWER = "D03102"          # 1 on, 0 off. Read only.
 TARGET = "D03128"         # target humidity, 30-70 in steps of 5
-HUMIDITY = "D03125"       # the humidifier's own humidity sensor
+MISTING = "D0310D"        # 0 idle, 1 or 2 misting
+HUMIDITY = "D03125"       # the humidifier's own humidity sensor. It swings by 15 points: never used for control.
 ERROR = "D03240"          # bit 8 set: out of water
-TIMEOUT = 20
+TARGETS = range(30, 71, 5)
 
 
 @dataclass(frozen=True)
 class Status:
-    power: bool
-    target: int | None
-    humidity: int | None
+    power: bool              # switched on. Someone at the humidifier or in the app decides this.
+    target: int | None       # the humidity target it is set to
+    misting: bool | None     # misting now
+    humidity: int | None     # its own reading, for --check-humidifier only
     water_empty: bool
 
 
 def parse_status(reported: dict) -> Status:
     error = reported.get(ERROR) or 0
-    return Status(power=reported.get(POWER) == 1, target=reported.get(TARGET), humidity=reported.get(HUMIDITY),
+    misting = reported.get(MISTING)
+    return Status(power=reported.get(POWER) == 1, target=reported.get(TARGET),
+                  misting=None if misting is None else misting in (1, 2), humidity=reported.get(HUMIDITY),
                   water_empty=bool(isinstance(error, int) and error & (1 << 8)))
 
 
@@ -40,7 +52,7 @@ class PhilipsHumidifier:
 
         client = None
         try:
-            async with asyncio.timeout(TIMEOUT):
+            async with asyncio.timeout(config.ANSWER_SECONDS):
                 client = await CoAPClient.create(self.host)
                 return await action(client)
         except Exception:
@@ -59,13 +71,23 @@ class PhilipsHumidifier:
             return parse_status(reported)
         return await self._with_client(get)
 
-    async def set(self, power: bool | None = None, target: int | None = None) -> bool:
-        values = {}
-        if power is not None:
-            values[POWER] = 1 if power else 0
-        if target is not None:
-            values[TARGET] = target
+    async def set_target(self, target: int) -> bool:
+        """Sets the humidity target, once. False means no answer: read the status before trying again."""
+        if target not in TARGETS:
+            return False
 
-        async def put(client):
-            return await client.set_control_values(values)
-        return bool(await self._with_client(put))
+        async def post(client):   # the package would otherwise send the same change up to 6 times
+            return await client.set_control_values({TARGET: target}, retry_count=0, resync=False)
+        return bool(await self._with_client(post))
+
+
+async def patient_status(humidifier, clock=time.monotonic, sleep=asyncio.sleep) -> Status | None:
+    """Asks for the status the way the service does: one unanswered request is not a fault.
+    Tries again, at least RETRY_SECONDS apart, and gives up after SILENT_SECONDS without an answer."""
+    began = clock()
+    while True:
+        asked = clock()
+        status = await humidifier.status()
+        if status is not None or clock() - began >= config.SILENT_SECONDS:
+            return status
+        await sleep(max(0.0, config.RETRY_SECONDS - (clock() - asked)))

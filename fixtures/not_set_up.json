@@ -1,0 +1,1 @@
+{"at":1794861600.0,"range":"24h","start":1794775500.0,"step":900,"target":{"low":40,"high":45,"limit":50},"sensors":[],"humidifier":{"set_up":false,"reachable":false,"power":null,"since":null,"mode":"auto","state":"not_set_up","label":"Not set up yet","next_start":null,"can_boost":false,"boost":null,"switches":[]}}

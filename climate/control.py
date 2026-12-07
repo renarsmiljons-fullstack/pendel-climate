@@ -1,14 +1,20 @@
 """Decides what to tell the humidifier. Pure: no clock, no network, no database.
 
+The only thing the service ever changes is the humidifier's humidity target: MIST_TARGET starts
+the mist and IDLE_TARGET stops it. It never switches the humidifier on or off.
+
 The rules, in order:
-1. Mode "manual": send nothing. The humidifier is run by hand.
-2. Mode "off": switch it off, then send nothing.
-3. Any fresh sensor at or above the ceiling: switch it off at once.
-4. No fresh sensor: send nothing new. The humidifier keeps regulating itself against the
-   ceiling set on the device, so a silent Pi or a dead battery never leaves it running unchecked.
-5. Follow the primary sensor (the other one if the primary is quiet): on below the target's
-   low edge, off at its high edge, and no change in between. That gap is the hysteresis.
-6. Never switch more often than the minimum interval (rule 3 ignores this).
+1. No sensors configured: send nothing, in any mode.
+2. Mode "manual": send nothing. The humidifier is run from the phone app.
+3. A humidifier that is switched off, or whose target is not known: send nothing.
+4. Mode "off": stop the mist once, then send nothing.
+5. Auto outside the night hours, with no 3-hour run on: paused. Stop the mist.
+6. No fresh sensor: stop the mist.
+7. Any fresh sensor at or above the ceiling: stop the mist at once.
+8. The driest fresh sensor decides: mist below the target's low edge, stop at its high edge,
+   and no change in between. That gap is the hysteresis.
+9. At least the minimum interval between two changes made by rules 6 and 8. Rules 4, 5 and 7
+   do not wait for it.
 """
 from __future__ import annotations
 
@@ -21,7 +27,7 @@ MODES = ("auto", "manual", "off")
 
 @dataclass(frozen=True)
 class Decision:
-    power: bool | None    # True: switch on. False: switch off. None: leave it alone.
+    target: int | None    # the target to set on the humidifier, or None: send nothing
     state: str            # what the board shows: see STATES
     reason: str
 
@@ -31,35 +37,52 @@ STATES = {
     "in_target": "In target",
     "raising": "Raising humidity",
     "above_target": "Above target",
-    "too_humid": "Too humid · off",
+    "too_humid": "Too humid · stopped",
     "no_sensors": "No sensor readings",
+    "resting": "Paused until the night hours",
+    "powered_off": "Humidifier is switched off",
     "manual": "Manual",
     "off": "Off",
 }
 
 
-def decide(mode: str, humidities: dict[int, float | None], primary: int, power: bool | None,
-           seconds_since_switch: float | None) -> Decision:
-    """humidities: sensor id -> fresh reading, or None when that sensor has no fresh reading.
-    power: whether the humidifier is on, or None when it cannot be reached."""
-    fresh = {k: v for k, v in humidities.items() if v is not None}
+def decide(mode: str, configured: bool, humidities: dict[int, float | None], device,
+           seconds_since_change: float | None, active: bool, idled: bool = False) -> Decision:
+    """configured: whether any sensor is set up.
+    humidities: sensor id -> fresh reading, or None when that sensor has no fresh reading.
+    device: the humidifier's last status (power, target), or None while it is not known.
+    seconds_since_change: how long ago the service last changed the target.
+    active: Auto is in charge now: the night hours, or a 3-hour run.
+    idled: mode "off" has already stopped the mist once."""
+    fresh = [v for v in humidities.values() if v is not None]
+    if not configured:
+        return Decision(None, {"manual": "manual", "off": "off"}.get(mode, "no_sensors"), "no sensors configured")
     if mode == "manual":
         return Decision(None, "manual", "manual mode")
+    switched_on = device is not None and device.power
+    settled = seconds_since_change is None or seconds_since_change >= config.MIN_CHANGE_SECONDS
+
+    def to(target: int, state: str, reason: str, wait: bool = False) -> Decision:
+        if not switched_on or device.target is None or device.target == target or (wait and not settled):
+            return Decision(None, state, reason)
+        return Decision(target, state, reason)
+
     if mode == "off":
-        return Decision(False if power is not False else None, "off", "switched off on the board")
-    if fresh and max(fresh.values()) >= config.UPPER_LIMIT:
-        return Decision(False if power is not False else None, "too_humid", f"a sensor reads {max(fresh.values()):.0f} %")
+        return Decision(None, "off", "control is off") if idled else to(config.IDLE_TARGET, "off", "control switched off on the board")
+    if not active:
+        return to(config.IDLE_TARGET, "resting" if fresh else "no_sensors", "outside the night hours")
     if not fresh:
-        return Decision(None, "no_sensors", "no fresh sensor reading")
-    value = fresh.get(primary, next(iter(fresh.values())))
-    settled = seconds_since_switch is None or seconds_since_switch >= config.MIN_SWITCH_SECONDS
-    if value < config.TARGET_LOW:
-        want = True
-    elif value >= config.TARGET_HIGH:
-        want = False
-    else:
-        want = None
-    state = "raising" if value < config.TARGET_LOW else "above_target" if value > config.TARGET_HIGH else "in_target"
-    if want is None or want == power or not settled:
-        return Decision(None, state, "no change")
-    return Decision(want, state, f"sensor reads {value:.0f} %")
+        return to(config.IDLE_TARGET, "no_sensors", "no fresh sensor reading", wait=True)
+    driest, wettest = min(fresh), max(fresh)
+    if wettest >= config.UPPER_LIMIT:
+        return to(config.IDLE_TARGET, "too_humid", f"a sensor reads {wettest:.0f} %")
+    if device is not None and not device.power:
+        return Decision(None, "powered_off", "switched off at the humidifier or in the app")
+    state = "raising" if driest < config.TARGET_LOW else "above_target" if driest > config.TARGET_HIGH else "in_target"
+    if driest < config.TARGET_LOW:
+        want = config.MIST_TARGET
+    elif driest >= config.TARGET_HIGH:
+        want = config.IDLE_TARGET
+    else:                 # inside the band: keep misting if it mists, and idle otherwise
+        want = config.MIST_TARGET if device is not None and device.target == config.MIST_TARGET else config.IDLE_TARGET
+    return to(want, state, f"driest sensor reads {driest:.0f} %", wait=True)
