@@ -59,7 +59,7 @@ Put Sensor 1 next to the Pi and leave Sensor 2 in another room.
 cd ~/pendel-climate && .venv/bin/python -m climate --discover
 ```
 
-The list shows every SwitchBot meter in range, strongest signal first. The first address is Sensor 1. Bring Sensor 2 next to the Pi, run the command again, and note the second address.
+The command listens for 45 seconds. The list then shows every SwitchBot meter in range, strongest signal first, with its address, signal strength, temperature, and humidity. The SwitchBot hub is not in the list. `"battery": null` is normal: these sensors broadcast no battery level. The first address is Sensor 1. Bring Sensor 2 next to the Pi, run the command again, and note the second address.
 
 ## 5. Calibrate the sensors against the Beurer HM 16
 
@@ -144,7 +144,7 @@ systemctl --user disable --now pendel-climate pendel-climate-update.timer
 | What you see | What to do |
 | --- | --- |
 | The board shows `Climate service not answering` | Run `systemctl --user status pendel-climate` and `journalctl --user -u pendel-climate -n 30`. |
-| A sensor shows no reading | Check its battery and its address in `config.json`. Run `--discover` next to the Pi. |
+| A sensor shows no reading | Check its address in `config.json`. Run `--discover`. If the sensor is not in the list, look at its own display: a blank display means an empty battery. |
 | `Humidifier silent` for more than 15 minutes | Look at the humidifier first. If it mists, stop the mist in the Philips app: the service cannot stop it now. Then switch the humidifier off and on at the wall. The fault is a known one on the Philips side. |
 | `Humidifier is off` | Switch the humidifier on by hand. The service never switches it on. |
 | `Too humid` | Nothing. The mist is stopped until every sensor reads below 50 %. |

@@ -24,7 +24,8 @@ MIST_TARGET = 70         # % RH: this target on the humidifier starts the mist
 IDLE_TARGET = 30         # % RH: this target stops it (the lowest the humidifier accepts)
 
 SAMPLE_SECONDS = 300     # one reading per sensor is stored every 5 minutes
-SCAN_SECONDS = 12        # how long Bluetooth listens each time (the radio is shared with Wi-Fi)
+SCAN_SECONDS = 60        # the longest Bluetooth listens each time. It stops when every sensor has been
+                         # heard. A slow sensor broadcasts every 15 to 20 seconds; the radio is shared with Wi-Fi
 FRESH_SECONDS = 900      # a reading older than this is not trusted for control
 MIN_CHANGE_SECONDS = 600 # at least this long between two changes (the ceiling ignores it)
 KEEP_DAYS = 400          # older readings are deleted

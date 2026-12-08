@@ -50,7 +50,7 @@ The humidifier's own humidity reading swings by 15 points within minutes. The se
 | `MIST_TARGET` | 70 % | The target that the service sets to start the mist. |
 | `IDLE_TARGET` | 30 % | The target that the service sets to stop the mist. |
 | `SAMPLE_SECONDS` | 300 | Seconds between stored readings. |
-| `SCAN_SECONDS` | 12 | Seconds that Bluetooth listens in each round. |
+| `SCAN_SECONDS` | 60 | The longest that Bluetooth listens in each round. It stops as soon as every sensor has been heard. |
 | `FRESH_SECONDS` | 900 | A reading older than this value is not used for control. |
 | `MIN_CHANGE_SECONDS` | 600 | The shortest time between two changes of the target. |
 | `ANSWER_SECONDS` | 40 | How long the humidifier may take to answer one request. |
@@ -111,6 +111,8 @@ The API listens on `127.0.0.1:8081`. Only the board's page (`http://127.0.0.1:80
 | `GET /climate?range=24h` | Both sensors (reading, age, battery, history), the difference between them, the target, and the humidifier's state. `range` is `24h`, `7d`, or `30d`. |
 | `POST /mode` with `{"mode": "auto"}` | Sets the mode to `auto`, `manual`, or `off`. |
 | `POST /boost` with `{"on": true}` | Starts a 3-hour run. `{"on": false}` stops it. The answer is `409` if a run cannot start now. |
+
+A sensor's `battery` is its battery level in %, or `null`. The bedroom's sensors broadcast no battery level, so `null` is normal and does not mean a low battery. A sensor can broadcast as seldom as every 15 to 20 seconds. That is why a round listens for up to 60 seconds.
 
 Each sensor in `sensors` has these fields for the air's moisture:
 

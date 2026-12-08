@@ -12,6 +12,6 @@ This service controls a humidifier in a bedroom where a child sleeps. Change it 
 - Every call to a device must have a timeout and must report failure without raising. A device that does not answer is a normal case.
 - Read the humidifier's status before every change, and never send the same change twice without that read. One slow or lost answer is not a fault: see the README, "A slow humidifier".
 - A silent sensor and a stopped service must each stop the mist. `tests/test_service.py` checks both. Keep those tests. An unreachable humidifier cannot be stopped: the README says what then happens. Do not make that case worse.
-- The Pi has 1 GB of memory and the board comes first. Add no dependency without measuring its memory on the Pi. Do not listen on Bluetooth for longer than `SCAN_SECONDS`.
+- The Pi has 1 GB of memory and the board comes first. Add no dependency without measuring its memory on the Pi. Do not listen on Bluetooth for longer than `SCAN_SECONDS`, and stop as soon as every sensor has been heard. A sensor's battery level can be `null`: never treat `null` as low.
 - The API listens on `127.0.0.1` only. Keep it that way.
 - When the API's answer changes, run `python tools/record_fixtures.py`. It writes `fixtures/`, and `tests/test_fixtures.py` fails until you do. Then copy the files to `<pendel-board>/fixtures/climate` and update the board's tests.
