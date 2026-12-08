@@ -8,6 +8,7 @@ This service controls a humidifier in a bedroom where a child sleeps. Change it 
 - In Manual mode, and while no sensors are configured, the service sends nothing at all.
 - The humidity target and the night hours live in `climate/config.py`. Do not add a way to change them from the API or the board.
 - Keep `climate/control.py` pure: no clock, no network, no database. Every rule there has a test in `tests/test_control.py`. Add the test with the rule.
+- Auto controls by relative humidity only. Absolute humidity and dew point (`climate/psychro.py`) are for display: calculate them from stored readings, do not store them, and do not use them in `climate/control.py`.
 - Every call to a device must have a timeout and must report failure without raising. A device that does not answer is a normal case.
 - Read the humidifier's status before every change, and never send the same change twice without that read. One slow or lost answer is not a fault: see the README, "A slow humidifier".
 - A silent sensor and a stopped service must each stop the mist. `tests/test_service.py` checks both. Keep those tests. An unreachable humidifier cannot be stopped: the README says what then happens. Do not make that case worse.

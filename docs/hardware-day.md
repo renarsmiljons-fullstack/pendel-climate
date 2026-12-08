@@ -90,7 +90,12 @@ Use your addresses and offsets. Leave the humidifier out for now.
 systemctl --user restart pendel-climate
 ```
 
-Check: after 5 minutes, the board's **Bedroom** screen shows a reading for both sensors. Then put Sensor 1 by the bed and Sensor 2 on the other side of the room. Wait 5 minutes and check both readings again from where the sensors now sit.
+Check: after 5 minutes, the board's **Bedroom** screen shows a reading for both sensors. Then put the sensors in their places:
+
+- Sensor 1: at the adults' sleeping area.
+- Sensor 2: on the wall between the crib and the wardrobe, out of the child's reach.
+
+Put both about 100 cm above the floor, at the same height. Keep them out of the humidifier's mist and away from the radiator and the window. Wait 5 minutes and check both readings again from where the sensors now sit.
 
 ## 7. Connect the humidifier
 

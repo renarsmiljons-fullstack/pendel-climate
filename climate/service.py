@@ -17,7 +17,7 @@ import asyncio
 import dataclasses
 import time
 
-from . import config, control, hours
+from . import config, control, hours, psychro
 from .store import Store
 
 
@@ -205,16 +205,31 @@ class Service:
     def snapshot(self, range_name: str = "24h") -> dict:
         """Everything the board's Bedroom view shows, as one JSON-ready answer."""
         now = self.clock()
-        sensors = []
+        sensors, fresh = [], []
         for s in self.cfg.sensors:
             r = self.store.latest(s.id)
+            absolute, dew = psychro.derived(r.temperature, r.humidity) if r else (None, None)
             sensors.append({
                 "id": s.id, "name": s.name,
                 "humidity": round(r.humidity) if r else None, "temperature": round(r.temperature, 1) if r else None,
+                # moisture that does not depend on the temperature at the sensor: g/m³ and °C
+                "absolute_humidity": absolute, "dew_point": dew,
                 "battery": r.battery if r else None, "age_seconds": round(now - r.at) if r else None,
                 "fresh": bool(r and now - r.at <= config.FRESH_SECONDS),
                 "history": self.store.history(s.id, now, range_name),
             })
+            if sensors[-1]["fresh"]:
+                fresh.append(r)
+        difference = None           # Sensor 1 minus Sensor 2, while both have a fresh reading
+        if len(self.cfg.sensors) == 2 and len(fresh) == 2:
+            a, b = fresh
+            dew_a, dew_b = psychro.dew_point(a.temperature, a.humidity), psychro.dew_point(b.temperature, b.humidity)
+            difference = {
+                "humidity": round(a.humidity - b.humidity, 1), "temperature": round(a.temperature - b.temperature, 1),
+                "absolute_humidity": round(psychro.absolute_humidity(a.temperature, a.humidity)
+                                           - psychro.absolute_humidity(b.temperature, b.humidity), 1),
+                "dew_point": None if dew_a is None or dew_b is None else round(dew_a - dew_b, 1),
+            }
         span = self.store.window(now, range_name)
         last = self.store.last_switch()
         set_up = self.humidifier is not None
@@ -233,7 +248,7 @@ class Service:
         return {
             "at": now, "range": range_name, "start": span["start"], "step": span["step"],
             "target": {"low": config.TARGET_LOW, "high": config.TARGET_HIGH, "limit": config.UPPER_LIMIT},
-            "sensors": sensors,
+            "sensors": sensors, "difference": difference,
             "humidifier": {
                 "set_up": set_up, "reachable": set_up and not silent,
                 # power: misting now. since: when that last changed.

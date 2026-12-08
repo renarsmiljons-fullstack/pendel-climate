@@ -108,9 +108,25 @@ The API listens on `127.0.0.1:8081`. Only the board's page (`http://127.0.0.1:80
 
 | Request | Answer |
 | --- | --- |
-| `GET /climate?range=24h` | Both sensors (reading, age, battery, history), the target, and the humidifier's state. `range` is `24h`, `7d`, or `30d`. |
+| `GET /climate?range=24h` | Both sensors (reading, age, battery, history), the difference between them, the target, and the humidifier's state. `range` is `24h`, `7d`, or `30d`. |
 | `POST /mode` with `{"mode": "auto"}` | Sets the mode to `auto`, `manual`, or `off`. |
 | `POST /boost` with `{"on": true}` | Starts a 3-hour run. `{"on": false}` stops it. The answer is `409` if a run cannot start now. |
+
+Each sensor in `sensors` has these fields for the air's moisture:
+
+| Field | Meaning |
+| --- | --- |
+| `humidity` | Relative humidity in %. Auto controls by this value only. |
+| `temperature` | Temperature in °C. |
+| `absolute_humidity` | Water in the air in g/m³, to one decimal. `null` without a reading. |
+| `dew_point` | Dew point in °C, to one decimal. `null` without a reading. |
+| `history` | `points` holds the relative humidity for the chart. `temperature`, `absolute_humidity`, and `dew_point` are lists of the same length, for the same times. |
+
+`difference` is Sensor 1 minus Sensor 2 for `humidity`, `temperature`, `absolute_humidity`, and `dew_point`. It is `null` unless both sensors have a fresh reading.
+
+Relative humidity changes with the temperature at the sensor. Absolute humidity and dew point do not. Two sensors with different relative humidity and the same dew point measure the same air at different temperatures.
+
+The service calculates absolute humidity and dew point from the stored humidity and temperature with the Magnus formula (`climate/psychro.py`). It does not store them.
 
 In the answer of `GET /climate`, the `humidifier` object has these fields:
 
@@ -160,6 +176,7 @@ python tools/record_fixtures.py
 | `climate/control.py` | The control rules. No clock, network, or database. |
 | `climate/hours.py` | The night hours in Stockholm time. |
 | `climate/store.py` | The SQLite history. |
+| `climate/psychro.py` | Absolute humidity and dew point from temperature and relative humidity. |
 | `climate/service.py` | The sensor loop and the humidifier loop. |
 | `climate/api.py` | The local API. |
 | `climate/simulate.py` | A simulated bedroom, sensors, and humidifier. |

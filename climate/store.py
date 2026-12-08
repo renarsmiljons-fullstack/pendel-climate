@@ -5,7 +5,7 @@ import sqlite3
 import threading
 from pathlib import Path
 
-from . import config
+from . import config, psychro
 from .sensors import Reading
 
 SCHEMA = """
@@ -48,21 +48,26 @@ class Store:
         return {"start": (now - span) // step * step + step, "step": step}
 
     def history(self, sensor: int, now: float, range_name: str) -> dict:
-        """Average humidity per chart point (None where there are no readings), and low / average / high."""
+        """Per chart point (None where there are no readings): average humidity and temperature, and the
+        absolute humidity and dew point of that average. Also the humidity's low / average / high.
+        The derived values are calculated here, on demand: only the measurements are stored."""
         start, step = self.window(now, range_name).values()
         with self._lock:
             rows = self._db.execute(
-                "SELECT CAST((at - ?) / ? AS INTEGER) AS slot, AVG(humidity) FROM readings "
+                "SELECT CAST((at - ?) / ? AS INTEGER) AS slot, AVG(humidity), AVG(temperature) FROM readings "
                 "WHERE sensor=? AND at>=? AND at<=? GROUP BY slot", (start, step, sensor, start, now)).fetchall()
             low, avg, high = self._db.execute(
                 "SELECT MIN(humidity), AVG(humidity), MAX(humidity) FROM readings WHERE sensor=? AND at>=? AND at<=?",
                 (sensor, start, now)).fetchone()
-        points = [None] * int((now - start) // step + 1)
-        for slot, value in rows:
-            if 0 <= slot < len(points):
-                points[slot] = round(value, 1)
+        count = int((now - start) // step + 1)
+        points, temperature, absolute, dew = ([None] * count for _ in range(4))
+        for slot, humidity, degrees in rows:
+            if 0 <= slot < count:
+                points[slot], temperature[slot] = round(humidity, 1), round(degrees, 1)
+                absolute[slot], dew[slot] = psychro.derived(degrees, humidity)
         stats = None if low is None else {"low": round(low), "avg": round(avg), "high": round(high)}
-        return {"start": start, "step": step, "points": points, "stats": stats}
+        return {"start": start, "step": step, "points": points, "stats": stats,
+                "temperature": temperature, "absolute_humidity": absolute, "dew_point": dew}
 
     def add_switch(self, at: float, power: bool, reason: str) -> None:
         with self._lock, self._db:
