@@ -84,6 +84,16 @@ def test_history_has_temperature_absolute_humidity_and_dew_point_for_every_chart
         assert len(store.history(1, NIGHT, r)["dew_point"]) == len(store.history(1, NIGHT, r)["points"])
 
 
+def test_an_average_on_a_half_tenth_is_the_same_on_every_machine():
+    # 0.1 + 0.2 style sums differ between SQLite versions in the last bit, and 20.35 sits on a rounding edge
+    store = Store(":memory:")
+    values = [20.3, 20.4] * 3 + [20.1, 20.6, 20.2, 20.5, 20.3, 20.4]          # 12 readings, average 20.35 exactly
+    for i, temperature in enumerate(values):
+        store.add(Reading(1, NIGHT - 3000 + i * 60, 40.0, temperature, 90, 40))
+    hist = store.history(1, NIGHT, "7d")
+    assert [t for t in hist["temperature"] if t is not None] == [round(4884 / 240, 1)] == [20.4]
+
+
 def test_nothing_derived_is_stored():
     store = Store(":memory:")
     columns = [row[1] for row in store._db.execute("PRAGMA table_info(readings)")]
