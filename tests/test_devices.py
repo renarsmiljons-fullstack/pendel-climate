@@ -12,7 +12,7 @@ def test_status_from_the_humidifiers_own_keys():
 
 # A20: misting is its own key. Power only says that the humidifier is switched on.
 def test_misting_is_key_d0310d_at_1_or_2():
-    assert [parse_status({"D03102": 1, "D0310D": v}).misting for v in (0, 1, 2)] == [False, True, True]
+    assert [parse_status({"D03102": 1, "D0310D": v}).misting for v in (0, 1, 2, 3)] == [False, True, True, True]
     assert parse_status({"D03102": 1}).misting is None
     assert parse_status({"D03102": 0, "D0310D": 0}).power is False
 

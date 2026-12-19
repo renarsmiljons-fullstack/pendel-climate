@@ -21,7 +21,7 @@ from . import config
 
 POWER = "D03102"          # 1 on, 0 off. Switching it beeps.
 TARGET = "D03128"         # target humidity, 30-70 in steps of 5
-MISTING = "D0310D"        # 0 idle, 1 or 2 misting
+MISTING = "D0310D"        # 0 idle, 1 to 3 misting (the bedroom's HU1509 reports 3)
 HUMIDITY = "D03125"       # the humidifier's own humidity sensor. It swings by 15 points: never used for control.
 ERROR = "D03240"          # bit 8 set: out of water
 TARGETS = range(30, 71, 5)
@@ -40,7 +40,7 @@ def parse_status(reported: dict) -> Status:
     error = reported.get(ERROR) or 0
     misting = reported.get(MISTING)
     return Status(power=reported.get(POWER) == 1, target=reported.get(TARGET),
-                  misting=None if misting is None else misting in (1, 2), humidity=reported.get(HUMIDITY),
+                  misting=None if misting is None else misting != 0, humidity=reported.get(HUMIDITY),
                   water_empty=bool(isinstance(error, int) and error & (1 << 8)))
 
 
