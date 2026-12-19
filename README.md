@@ -100,6 +100,7 @@ The mist runs with the humidifier's target at 70 %. Something must set the targe
 
 - If the service stops or restarts in Auto, it first stops the mist.
 - If the sensors go silent, the service stops the mist.
+- If a round hears no sensor at all, the service logs it (`journalctl --user -u pendel-climate`). After 3 such rounds in a row (15 minutes) it switches the Pi's Bluetooth radio off and on, and again every 15 minutes while the radio stays deaf. A radio stuck in a scan hears nothing until then.
 - If the Pi loses power, or the humidifier stops answering while the mist runs, nothing sets the target back. The humidifier then mists until its own sensor reads 70 %, or until the water tank is empty. The board shows `Humidifier not answering`. Stop the mist in the Philips app, or switch the humidifier off by hand.
 
 ## API

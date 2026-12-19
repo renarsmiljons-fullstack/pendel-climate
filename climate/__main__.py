@@ -15,7 +15,7 @@ import time
 
 from . import api, config, simulate
 from .humidifier import PhilipsHumidifier, patient_status
-from .sensors import BluetoothSensors, discover
+from .sensors import BluetoothSensors, discover, reset_radio
 from .service import Service
 from .store import Store
 
@@ -79,7 +79,8 @@ async def main() -> None:
     else:
         cfg = config.load()
         service = Service(cfg, Store(cfg.db), BluetoothSensors(cfg.sensors) if cfg.sensors else None,
-                          PhilipsHumidifier(cfg.humidifier_host) if cfg.humidifier_host else None)
+                          PhilipsHumidifier(cfg.humidifier_host) if cfg.humidifier_host else None,
+                          reset_radio=reset_radio)
     api.serve(service, port=args.port)
     print(f"Climate API on http://{config.API_HOST}:{args.port}/climate", flush=True)
     await run_until_stopped(service)

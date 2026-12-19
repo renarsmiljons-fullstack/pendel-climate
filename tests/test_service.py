@@ -91,6 +91,76 @@ def test_silent_sensors_stop_the_mist():
     assert [s["fresh"] for s in snap["sensors"]] == [False, False]
 
 
+class StuckRadio:
+    """Sensors behind a Bluetooth radio stuck in a scan: every round fails, until the radio is switched off and on."""
+
+    def __init__(self, sensors, fails_with=None, resets_needed=1):
+        self.sensors, self.fails_with, self.resets_needed, self.resets = sensors, fails_with, resets_needed, 0
+
+    async def read(self):
+        if self.resets < self.resets_needed:
+            if self.fails_with:
+                raise self.fails_with
+            return []
+        return await self.sensors.read()
+
+    async def reset(self):
+        self.resets += 1
+        return True
+
+
+@pytest.mark.parametrize("fails_with", [RuntimeError("[org.bluez.Error.InProgress] Operation already in progress"), None])
+def test_a_deaf_radio_is_switched_off_and_on_after_3_rounds_and_the_sensors_come_back(fails_with, capsys):
+    service, room, t = make(NIGHT)
+    radio = StuckRadio(service.sensors, fails_with)
+    service.sensors, service.reset_radio = radio, radio.reset
+    run(service, t, 2)
+    assert radio.resets == 0 and room.sent == []                # silent sensors: no mist
+    run(service, t, 1)                                         # the third round in a row without any sensor
+    assert radio.resets == 1
+    run(service, t, 1)
+    assert service.deaf_rounds == 0 and [s["fresh"] for s in service.snapshot()["sensors"]] == [True, True]
+    assert room.sent == [MIST]
+    log = capsys.readouterr().out
+    assert "No sensor heard, 1 round(s) in a row" in log and "Bluetooth radio switched off and on" in log
+    assert "Sensors heard again after 3 round(s)" in log
+    assert ("InProgress" in log) == (fails_with is not None)  # the reason is in the journal, not swallowed
+
+
+def test_a_radio_that_stays_deaf_is_reset_again_every_3_rounds_and_the_mist_stays_stopped():
+    service, room, t = make(NIGHT)
+    run(service, t, 1)
+    assert room.sent == [MIST]
+    radio = StuckRadio(service.sensors, RuntimeError("stuck"), resets_needed=99)
+    service.sensors, service.reset_radio = radio, radio.reset
+    run(service, t, 9)
+    assert radio.resets == 3 and room.sent == [MIST, IDLE] and hum(service)["state"] == "no_sensors"
+
+
+def test_a_failing_radio_reset_is_logged_and_never_raises(capsys):
+    service, room, t = make(NIGHT)
+    radio = StuckRadio(service.sensors, RuntimeError("stuck"), resets_needed=99)
+
+    async def broken_reset():
+        raise OSError("no bluetoothctl")
+    service.sensors, service.reset_radio = radio, broken_reset
+    run(service, t, 3)
+    assert "Switching the Bluetooth radio off and on failed" in capsys.readouterr().out
+
+
+def test_one_silent_sensor_does_not_reset_the_radio():
+    service, room, t = make(NIGHT)
+    service.sensors.offsets = ((1, 0.0),)
+    resets = []
+
+    async def reset():
+        resets.append(1)
+        return True
+    service.reset_radio = reset
+    run(service, t, 6)
+    assert resets == [] and service.deaf_rounds == 0
+
+
 # A11, A19, A1
 def test_a_humidifier_switched_off_by_hand_is_left_off_and_reported():
     service, room, t = make(NIGHT)

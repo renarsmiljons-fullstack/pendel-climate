@@ -21,9 +21,16 @@ from . import config, control, hours, psychro
 from .store import Store
 
 
+def _log(message: str) -> None:
+    """One line in the service's journal (`journalctl --user -u pendel-climate`)."""
+    print(message, flush=True)
+
+
 class Service:
-    def __init__(self, cfg: config.Config, store: Store, sensors, humidifier, clock=time.time):
+    def __init__(self, cfg: config.Config, store: Store, sensors, humidifier, clock=time.time, reset_radio=None):
         self.cfg, self.store, self.sensors, self.humidifier, self.clock = cfg, store, sensors, humidifier, clock
+        self.reset_radio = reset_radio  # switches the Bluetooth radio off and on: async, returns True when it worked
+        self.deaf_rounds = 0        # sensor rounds in a row that heard no sensor at all
         self.device = None          # the humidifier's last status, or None before its first answer
         self.silent_since = None    # when the first request of a row without an answer was sent
         self._unanswered = None     # a change whose answer was lost: (target, at, reason)
@@ -101,15 +108,36 @@ class Service:
     # ---------- The two kinds of round ----------
 
     async def read_sensors(self) -> None:
-        """Reads the sensors and stores the readings. Never raises."""
+        """Reads the sensors and stores the readings. Never raises.
+
+        Bluetooth off or busy: the readings go stale and control stops the mist. A round that hears
+        no sensor at all is logged. After DEAF_ROUNDS such rounds in a row the radio is switched off
+        and on, and again after each further DEAF_ROUNDS: a radio stuck in a scan hears nothing until then."""
         if self.sensors is None:
             return
+        heard, error = 0, None
         try:
             async with asyncio.timeout(config.SCAN_SECONDS + 20):
                 for reading in await self.sensors.read():
                     self.store.add(reading)
-        except Exception:
-            pass                    # Bluetooth off or busy: the readings go stale and control stops the mist
+                    heard += 1
+        except Exception as e:
+            error = e
+        if heard:
+            if self.deaf_rounds:
+                _log(f"Sensors heard again after {self.deaf_rounds} round(s) without any")
+            self.deaf_rounds = 0
+            return
+        self.deaf_rounds += 1
+        if self.deaf_rounds == 1 or self.deaf_rounds % config.DEAF_ROUNDS == 0:
+            why = f": {type(error).__name__}: {error}" if error is not None else ""
+            _log(f"No sensor heard, {self.deaf_rounds} round(s) in a row{why}")
+        if self.reset_radio is not None and self.deaf_rounds % config.DEAF_ROUNDS == 0:
+            try:
+                ok = await self.reset_radio()
+            except Exception:
+                ok = False
+            _log("Bluetooth radio switched off and on" if ok else "Switching the Bluetooth radio off and on failed")
 
     async def tend(self) -> tuple[bool, bool]:
         """One round with the humidifier: read its status, then send at most one change.
