@@ -145,6 +145,7 @@ In the answer of `GET /climate`, the `humidifier` object has these fields:
 | `state` | One of the states in the next table. |
 | `label` | The state in words. |
 | `next_start` | When the night hours begin next (Unix seconds) while `state` is `resting`. Otherwise `null`. |
+| `on_periods` | The night hours within the answer's span, when Auto switches the humidifier on: a list of `[from, to]` (Unix seconds), cut to `start` and `at`. The board shades them on its chart. |
 | `can_boost` | `true` only while a 3-hour run can start: Auto is paused, and sensors and humidifier are configured. |
 | `boost` | `{"until": <Unix seconds>}` while a 3-hour run is on. Otherwise `null`. |
 | `switches` | The history of the mist: a list of `{"at", "power", "reason"}`. Filled for `range=24h` only. |

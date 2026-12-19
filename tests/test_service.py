@@ -456,7 +456,7 @@ def test_every_answer_has_the_fields_the_board_reads():
         run(service, t, 1)
         h = hum(service)
         assert set(h) == {"set_up", "reachable", "power", "since", "mode", "state", "label", "next_start",
-                          "can_boost", "boost", "switches"}
+                          "on_periods", "can_boost", "boost", "switches"}
         assert (h["next_start"] is not None) == (h["state"] == "resting")
         assert h["label"]
 

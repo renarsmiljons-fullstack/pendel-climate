@@ -35,3 +35,17 @@ def next_night_start(at: float) -> float:
     if start <= local:
         start += 86400
     return start - stockholm_offset(start - stockholm_offset(at))
+
+
+def night_periods(start: float, end: float) -> list[list[float]]:
+    """The night hours between two moments, as [from, to] pairs cut to that span. The night hours begin
+    and end on whole hours, and Stockholm's clock changes on a whole hour, so checking each hour finds them."""
+    periods: list[list[float]] = []
+    for hour in range(int(start // 3600 * 3600), int(end), 3600):
+        if not is_night(hour):
+            continue
+        if periods and periods[-1][1] == max(hour, start):
+            periods[-1][1] = min(hour + 3600, end)
+        else:
+            periods.append([max(hour, start), min(hour + 3600, end)])
+    return periods

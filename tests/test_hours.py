@@ -42,6 +42,17 @@ def test_next_night_start_is_the_next_18_o_clock():
     assert hours.next_night_start(utc(2026, 3, 28, 20, 0, 0)) == utc(2026, 3, 29, 16, 0, 0)     # over the change to summer time
 
 
+def test_night_periods_are_cut_to_the_span_and_follow_the_clock_change():
+    # A day's chart ending Monday 21:40 in winter: the end of Sunday's night, and Monday evening so far
+    end = utc(2026, 11, 16, 20, 40, 0)
+    assert hours.night_periods(end - 86400, end) == [[end - 86400, utc(2026, 11, 16, 8, 0, 0)],
+                                                     [utc(2026, 11, 16, 17, 0, 0), end]]
+    # Over the change to winter time the night is one hour longer, and still one period
+    assert hours.night_periods(utc(2026, 10, 24, 12, 0, 0), utc(2026, 10, 25, 12, 0, 0)) == [
+        [utc(2026, 10, 24, 16, 0, 0), utc(2026, 10, 25, 8, 0, 0)]]
+    assert hours.night_periods(utc(2026, 11, 16, 9, 0, 0), utc(2026, 11, 16, 16, 0, 0)) == []   # daytime only
+
+
 def test_stockholm_offset_matches_the_time_zone_database_every_hour_for_three_years():
     zoneinfo = pytest.importorskip("zoneinfo")
     from datetime import datetime

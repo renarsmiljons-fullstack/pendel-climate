@@ -309,6 +309,8 @@ class Service:
                 "label": {**control.STATES, "unreachable": "Humidifier not answering", "not_set_up": "Not set up yet",
                           "water_empty": "Water tank empty"}[state],
                 "next_start": hours.next_night_start(now) if state == "resting" else None,
+                # the night hours in the chart's span, when Auto switches the humidifier on
+                "on_periods": hours.night_periods(span["start"], now),
                 "can_boost": self.can_start_run(now), "boost": {"until": until} if until else None,
                 # misting on and off, drawn on the 24-hour chart only
                 "switches": self.store.switches(span["start"]) if range_name == "24h" else [],

@@ -60,4 +60,4 @@ def test_each_recording_shows_its_situation(recorded):
     assert [recorded[f"auto_{r}"]["range"] for r in ("24h", "7d", "30d")] == ["24h", "7d", "30d"]
     for answer in recorded.values():
         assert answer["target"] == {"low": 40, "high": 45, "limit": 50}                 # A25
-        assert {"power", "since", "state", "next_start", "can_boost", "boost", "switches"} <= set(answer["humidifier"])
+        assert {"power", "since", "state", "next_start", "on_periods", "can_boost", "boost", "switches"} <= set(answer["humidifier"])
