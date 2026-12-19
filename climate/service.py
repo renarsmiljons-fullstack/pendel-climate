@@ -140,7 +140,7 @@ class Service:
                 ok = await self.reset_radio()
             except Exception:
                 ok = False
-            _log("Bluetooth radio switched off and on" if ok else "Switching the Bluetooth radio off and on failed")
+            _log("Bluetooth reset" if ok else "Resetting Bluetooth failed")
 
     async def tend(self) -> tuple[bool, bool]:
         """One round with the humidifier: read its status, then send at most one change.

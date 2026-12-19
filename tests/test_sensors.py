@@ -199,21 +199,35 @@ def test_calibration_offset_is_applied_and_raw_value_kept():
     assert (r.sensor, r.humidity, r.raw_humidity, r.temperature, r.battery, r.at) == (2, 50.5, 53, 24.6, 100, 1000.0)
 
 
-def test_reset_radio_switches_the_radio_off_then_on(monkeypatch):
+def fake_commands(monkeypatch, exit_codes):
+    """Replaces the subprocess call. exit_codes: the first word of a command -> its exit code."""
     calls = []
 
     class Proc:
-        returncode = 0
+        def __init__(self, code):
+            self.returncode = code
 
         async def wait(self):
-            return 0
+            return self.returncode
 
     async def fake_exec(*args, **kwargs):
         calls.append(args)
-        return Proc()
+        return Proc(exit_codes.get(args[0], 0))
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+    monkeypatch.setattr(asyncio, "sleep", lambda s, real=asyncio.sleep: real(0))
+    return calls
+
+
+def test_reset_radio_restarts_bluetoothd_first(monkeypatch):
+    calls = fake_commands(monkeypatch, {})
     assert asyncio.run(sensors.reset_radio()) is True
-    assert calls == [("bluetoothctl", "power", "off"), ("bluetoothctl", "power", "on")]
+    assert calls == [("sudo", "-n", "/usr/bin/systemctl", "restart", "bluetooth.service")]
+
+
+def test_without_the_sudoers_rule_reset_radio_switches_the_radio_off_then_on(monkeypatch):
+    calls = fake_commands(monkeypatch, {"sudo": 1})
+    assert asyncio.run(sensors.reset_radio()) is True
+    assert calls[1:] == [("bluetoothctl", "power", "off"), ("bluetoothctl", "power", "on")]
 
 
 def test_reset_radio_reports_failure_without_raising(monkeypatch):

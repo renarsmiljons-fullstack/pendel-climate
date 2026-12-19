@@ -147,22 +147,17 @@ async def discover(seconds: float = DISCOVER_SECONDS, scanner=_scanner) -> list[
     return sorted(found.values(), key=lambda f: -f["rssi"])
 
 
-async def reset_radio(seconds: float = config.RADIO_RESET_SECONDS) -> bool:
-    """Switches the Pi's Bluetooth radio off and on, as `bluetoothctl power off` and `power on` do.
+RESTART_BLUETOOTH = ("sudo", "-n", "/usr/bin/systemctl", "restart", "bluetooth.service")
+POWER_CYCLE = (("bluetoothctl", "power", "off"), ("bluetoothctl", "power", "on"))
 
-    A radio can get stuck in a scan that never stops: every round then fails with
-    `org.bluez.Error.InProgress`, or hears nothing at all, until the radio is switched off and on.
-    Needs no root. Has a timeout, and reports failure instead of raising."""
+
+async def _run(command: tuple[str, ...]) -> bool:
+    """Runs one command. True when it exits 0. Never raises; a command still running when its caller's
+    time limit ends is killed."""
     proc = None
     try:
-        async with asyncio.timeout(seconds):
-            for state in ("off", "on"):
-                proc = await asyncio.create_subprocess_exec("bluetoothctl", "power", state,
-                                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                if await proc.wait() != 0:
-                    return False
-                proc = None
-        return True
+        proc = await asyncio.create_subprocess_exec(*command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return await proc.wait() == 0
     except Exception:
         return False
     finally:
@@ -171,3 +166,26 @@ async def reset_radio(seconds: float = config.RADIO_RESET_SECONDS) -> bool:
                 proc.kill()
             except Exception:
                 pass
+
+
+async def reset_radio(seconds: float = config.RADIO_RESET_SECONDS) -> bool:
+    """Gets a stuck Bluetooth stack listening again. Returns True when a step worked.
+
+    BlueZ can get stuck in a scan that never stops: every round then fails with
+    `org.bluez.Error.InProgress`, or hears nothing at all. It happened on 2026-12-14 and again right
+    after a reboot, when the first scan started while the radio was still coming up. Switching the
+    radio off and on does not end it: only restarting bluetoothd does. So that comes first. It needs the
+    sudoers rule pi/setup.sh installs, which allows exactly that one command. Without the rule, `sudo -n`
+    fails at once and the radio is switched off and on instead.
+    Has a time limit, and reports failure instead of raising."""
+    try:
+        async with asyncio.timeout(seconds):
+            if await _run(RESTART_BLUETOOTH):
+                await asyncio.sleep(3)      # bluetoothd powers the radio up again
+                return True
+            for command in POWER_CYCLE:
+                if not await _run(command):
+                    return False
+            return True
+    except Exception:
+        return False

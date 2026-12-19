@@ -122,7 +122,7 @@ def test_a_deaf_radio_is_switched_off_and_on_after_3_rounds_and_the_sensors_come
     assert service.deaf_rounds == 0 and [s["fresh"] for s in service.snapshot()["sensors"]] == [True, True]
     assert room.sent == [MIST]
     log = capsys.readouterr().out
-    assert "No sensor heard, 1 round(s) in a row" in log and "Bluetooth radio switched off and on" in log
+    assert "No sensor heard, 1 round(s) in a row" in log and "Bluetooth reset" in log
     assert "Sensors heard again after 3 round(s)" in log
     assert ("InProgress" in log) == (fails_with is not None)  # the reason is in the journal, not swallowed
 
@@ -145,7 +145,7 @@ def test_a_failing_radio_reset_is_logged_and_never_raises(capsys):
         raise OSError("no bluetoothctl")
     service.sensors, service.reset_radio = radio, broken_reset
     run(service, t, 3)
-    assert "Switching the Bluetooth radio off and on failed" in capsys.readouterr().out
+    assert "Resetting Bluetooth failed" in capsys.readouterr().out
 
 
 def test_one_silent_sensor_does_not_reset_the_radio():
