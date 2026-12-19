@@ -15,6 +15,7 @@ The byte layouts are the ones pySwitchbot decodes (adv_parsers/_sensor_th.py).
 from __future__ import annotations
 
 import asyncio
+import subprocess
 import time
 from dataclasses import dataclass, replace
 
@@ -144,3 +145,29 @@ async def discover(seconds: float = DISCOVER_SECONDS, scanner=_scanner) -> list[
     async with scanner(seen):
         await asyncio.sleep(seconds)
     return sorted(found.values(), key=lambda f: -f["rssi"])
+
+
+async def reset_radio(seconds: float = config.RADIO_RESET_SECONDS) -> bool:
+    """Switches the Pi's Bluetooth radio off and on, as `bluetoothctl power off` and `power on` do.
+
+    A radio can get stuck in a scan that never stops: every round then fails with
+    `org.bluez.Error.InProgress`, or hears nothing at all, until the radio is switched off and on.
+    Needs no root. Has a timeout, and reports failure instead of raising."""
+    proc = None
+    try:
+        async with asyncio.timeout(seconds):
+            for state in ("off", "on"):
+                proc = await asyncio.create_subprocess_exec("bluetoothctl", "power", state,
+                                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                if await proc.wait() != 0:
+                    return False
+                proc = None
+        return True
+    except Exception:
+        return False
+    finally:
+        if proc is not None and proc.returncode is None:
+            try:
+                proc.kill()
+            except Exception:
+                pass

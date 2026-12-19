@@ -6,7 +6,7 @@ import asyncio
 import time
 import types
 
-from climate import config
+from climate import config, sensors
 from climate.sensors import (SERVICE_UUIDS, SWITCHBOT_COMPANY, BluetoothSensors, Reading, decode, decode_broadcast,
                              decode_manufacturer, discover, to_reading)
 from climate.service import Service
@@ -197,3 +197,46 @@ def test_ignores_other_devices_short_payloads_and_the_all_zero_first_broadcast()
 def test_calibration_offset_is_applied_and_raw_value_kept():
     r = to_reading(config.Sensor(2, "AA:BB", humidity_offset=-2.5), REAL, 1000.0)
     assert (r.sensor, r.humidity, r.raw_humidity, r.temperature, r.battery, r.at) == (2, 50.5, 53, 24.6, 100, 1000.0)
+
+
+def test_reset_radio_switches_the_radio_off_then_on(monkeypatch):
+    calls = []
+
+    class Proc:
+        returncode = 0
+
+        async def wait(self):
+            return 0
+
+    async def fake_exec(*args, **kwargs):
+        calls.append(args)
+        return Proc()
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+    assert asyncio.run(sensors.reset_radio()) is True
+    assert calls == [("bluetoothctl", "power", "off"), ("bluetoothctl", "power", "on")]
+
+
+def test_reset_radio_reports_failure_without_raising(monkeypatch):
+    async def missing(*args, **kwargs):
+        raise FileNotFoundError("bluetoothctl")
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", missing)
+    assert asyncio.run(sensors.reset_radio()) is False
+
+
+def test_reset_radio_has_a_time_limit(monkeypatch):
+    class Hung:
+        returncode = None
+        killed = False
+
+        async def wait(self):
+            await asyncio.sleep(3600)
+
+        def kill(self):
+            Hung.killed = True
+
+    async def hung(*args, **kwargs):
+        return Hung()
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", hung)
+    started = time.monotonic()
+    assert asyncio.run(sensors.reset_radio(seconds=0.1)) is False
+    assert time.monotonic() - started < 2 and Hung.killed

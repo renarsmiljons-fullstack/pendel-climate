@@ -27,6 +27,8 @@ SAMPLE_SECONDS = 300     # one reading per sensor is stored every 5 minutes
 SCAN_SECONDS = 60        # the longest Bluetooth listens each time. It stops when every sensor has been
                          # heard. A slow sensor broadcasts every 15 to 20 seconds; the radio is shared with Wi-Fi
 FRESH_SECONDS = 900      # a reading older than this is not trusted for control
+DEAF_ROUNDS = 3          # rounds in a row without hearing any sensor before the radio is switched off and on
+RADIO_RESET_SECONDS = 20 # how long switching the radio off and on may take
 MIN_CHANGE_SECONDS = 600 # at least this long between two changes (the ceiling ignores it)
 KEEP_DAYS = 400          # older readings are deleted
 
