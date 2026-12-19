@@ -4,7 +4,7 @@ This service controls a humidifier in a bedroom where a child sleeps. Change it 
 
 - Run `python -m pytest -q` before you push. It takes a few seconds.
 - The Pi pulls only the `stable` branch, and only CI moves `stable`. Push to `main`.
-- Never send a power command to the humidifier, in any mode: it beeps. The service changes the humidifier's humidity target and nothing else. `tests/test_wire.py` inspects everything the service sends. Keep those tests.
+- Switching power makes the humidifier beep. Auto switches it only at the edges of its hours: on when the night hours or a 3-hour run begin, off when they end, and only within `POWER_EDGE_SECONDS` of that edge. Nobody sleeps then. Never switch power in the middle of the night, after a restart, or in Manual or Off. Starting and stopping the mist is done with the humidity target only. `tests/test_wire.py` inspects everything the service sends. Keep those tests.
 - In Manual mode, and while no sensors are configured, the service sends nothing at all.
 - The humidity target and the night hours live in `climate/config.py`. Do not add a way to change them from the API or the board.
 - Keep `climate/control.py` pure: no clock, no network, no database. Every rule there has a test in `tests/test_control.py`. Add the test with the rule.

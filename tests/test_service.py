@@ -38,7 +38,7 @@ def test_dry_night_is_brought_into_the_target_and_kept_there():
     last_hours = [p for p in two if p is not None][-24:]       # sensor 2 is the driest: it decides
     assert all(config.TARGET_LOW - 2 <= p <= config.TARGET_HIGH + 2 for p in last_hours)
     assert room.sent[0] == MIST and set(room.sent) == {MIST, IDLE} and len(room.sent) < 30   # no rapid changes
-    assert room.power is True                                  # A1: it was never switched
+    assert room.power is True                                  # A1: never switched in the middle of the night
 
 
 # A10

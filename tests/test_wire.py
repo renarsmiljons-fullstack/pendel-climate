@@ -70,15 +70,51 @@ def a_whole_life(device, service, sensors, t):
 
 
 # A1
-def test_everything_the_service_sends_is_a_humidity_target_and_never_power(device):
+def test_the_service_sends_a_target_and_switches_power_only_at_the_edges_of_autos_hours(device):
     service, sensors, t = wire()
     a_whole_life(device, service, sensors, t)
     assert len(device.sends) >= 8                               # the life above did make it send
     for _, values, retry_count, resync in device.sends:
-        assert list(values) == ["D03128"] and values["D03128"] in (MIST, IDLE)
+        assert list(values) in (["D03128"], ["D03102"])         # one value at a time: target or power
+        assert values.get("D03128", MIST) in (MIST, IDLE) and values.get("D03102", 0) in (0, 1)
         assert (retry_count, resync) == (0, False)              # sent once, not six times
-    assert "D03102" not in json.dumps(device.log)               # the power key never leaves the service
-    assert device.reported["D03102"] == 1
+    power = [values["D03102"] for _, values, _, _ in device.sends if "D03102" in values]
+    # night -> day: off. A run: on, stopped: off. A run to its end: on, off. The next night: on.
+    # Switched off by hand in the night: left off, no power sent then.
+    assert power == [0, 1, 0, 1, 0, 1]
+
+
+# A1
+def test_a_restart_in_the_night_never_switches_power(device):
+    service, sensors, t = wire(NIGHT)
+    device.reported["D03102"] = 0
+    live(service, t, 120)
+    assert not [s for s in device.sends if "D03102" in s[1]]
+
+
+# A1
+def test_power_is_switched_only_close_to_the_edge_and_after_a_read(device, monkeypatch):
+    monkeypatch.setattr(config, "ANSWER_SECONDS", 0.05)
+    service, sensors, t = wire(NIGHT - 4 * 3600)                # 17:00: Auto is paused
+    device.reported["D03102"] = 0
+    live(service, t, 1)
+    t[0] = NIGHT - 3 * 3600                                     # 18:00: the night hours begin
+    device.send_faults.extend(["lost"] * 100)                   # the humidifier never takes the switch
+    live(service, t, 45)
+    power = [i for i, e in enumerate(device.log) if e[0] == "send" and "D03102" in e[1]]
+    assert power and all(device.log[i - 1] == ("read",) for i in power)
+    assert len(power) <= config.POWER_EDGE_SECONDS // MINUTE + 1   # it gives up after POWER_EDGE_SECONDS
+
+
+# A1
+@pytest.mark.parametrize("mode", ["manual", "off"])
+def test_manual_and_off_never_switch_power(device, mode):
+    service, sensors, t = wire(DAY)
+    service.set_mode(mode)
+    live(service, t, 1)
+    t[0] = NIGHT; live(service, t, 5)
+    t[0] = DAY + 86400; live(service, t, 5)
+    assert not [s for s in device.sends if "D03102" in s[1]]
 
 
 # A18

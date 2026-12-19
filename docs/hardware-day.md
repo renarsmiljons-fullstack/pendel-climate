@@ -115,7 +115,7 @@ Restart the service as in step 6. In **Manual** mode the service reads the humid
 
 Check: the **Bedroom** screen shows `Phone app in control`. In the Philips app, set the target humidity to 70 % and then to 30 %. The mist starts and stops, and the screen follows within about 2 minutes.
 
-Leave the humidifier switched on. The service never switches it on or off, because that makes it beep. The service starts and stops the mist with the humidifier's own humidity target: 70 % starts the mist, and 30 % stops it. If the humidifier is switched off, Auto cannot control it, and the screen says `Humidifier is off`.
+The service starts and stops the mist with the humidifier's own humidity target: 70 % starts the mist, and 30 % stops it. Switching power beeps, so Auto switches the humidifier on only when the night hours (18:00) or a 3-hour run begin, and off when they end (09:00). If the humidifier is switched off in between, Auto leaves it off until its hours next begin, and the screen says `Humidifier is off`.
 
 Then tap **Auto**. What happens next depends on the time:
 
@@ -146,10 +146,10 @@ systemctl --user disable --now pendel-climate pendel-climate-update.timer
 | The board shows `Climate service not answering` | Run `systemctl --user status pendel-climate` and `journalctl --user -u pendel-climate -n 30`. |
 | A sensor shows no reading | Check its address in `config.json`. Run `--discover`. If the sensor is not in the list, look at its own display: a blank display means an empty battery. |
 | `Humidifier silent` for more than 15 minutes | Look at the humidifier first. If it mists, stop the mist in the Philips app: the service cannot stop it now. Then switch the humidifier off and on at the wall. The fault is a known one on the Philips side. |
-| `Humidifier is off` | Switch the humidifier on by hand. The service never switches it on. |
+| `Humidifier is off` | Switch the humidifier on by hand, or wait: Auto switches it on when its hours next begin. |
 | `Too humid` | Nothing. The mist is stopped until every sensor reads below 50 %. |
 | `Paused until 18:00` in Auto | Nothing. Auto controls from 18:00 to 09:00. Tap **Start 3-hour run** to control now. |
-| The humidifier beeps | Tell Claude. The service must never switch the power, so a beep without a hand on the humidifier is a fault. |
+| The humidifier beeps | A beep at 18:00, at 09:00, or when a 3-hour run starts or ends is the service switching power. Any other beep without a hand on the humidifier is a fault: tell Claude. |
 | `Tank empty` | Refill the tank with distilled or demineralised water. |
 | Train times stop updating after step 3 | Run `bluetoothctl power off`. A USB Bluetooth adapter then replaces the built-in radio. |
 

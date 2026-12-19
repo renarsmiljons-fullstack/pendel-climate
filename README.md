@@ -24,9 +24,11 @@ The simulator starts with 24 hours of history from a simulated bedroom: a dry st
 
 [How to connect the hardware](docs/hardware-day.md) has every step, in order: install, switch Bluetooth on, find the sensors, calibrate them, connect the humidifier.
 
-## The service changes the target, never the power
+## The target starts the mist. Power changes only at the edges of the night
 
-Switching the humidifier on or off makes it beep. So the service never does that, in any mode. It changes one value only: the humidifier's own humidity target.
+The service starts and stops the mist with the humidifier's own humidity target, which is silent.
+
+Switching the humidifier on or off makes it beep. So Auto switches it only when nobody sleeps: on when the night hours (18:00) or a 3-hour run begin, and off when they end (09:00), after the mist has been stopped. It tries for at most 30 minutes after that edge. It never switches power in the middle of the night, after a restart, or in Manual or Off. If someone switches the humidifier off by hand in the night, it stays off until the next evening.
 
 - Target 70 % starts the mist.
 - Target 30 % stops the mist.
@@ -154,7 +156,7 @@ In the answer of `GET /climate`, the `humidifier` object has these fields:
 | `above_target` | Auto controls, and the driest sensor is above 45 %. |
 | `too_humid` | Auto controls, and a sensor reads 50 % or more. The mist is stopped. |
 | `resting` | Auto is paused outside the night hours. |
-| `powered_off` | Auto controls, but someone switched the humidifier off. Auto does not switch it on. |
+| `powered_off` | Auto controls, but someone switched the humidifier off. Auto switches it on again only when its hours next begin. |
 | `no_sensors` | Auto has no fresh sensor reading, or no sensors are configured. |
 | `manual`, `off` | The mode is Manual or Off. |
 | `unreachable` | The humidifier has not answered for 90 seconds. |

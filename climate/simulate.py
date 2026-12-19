@@ -17,6 +17,7 @@ class Room:
         self.clock, self.humidity, self.at = clock, humidity, clock()
         self.power, self.target, self.reachable, self.sensors_on, self.water_empty = True, 30, True, True, False
         self.sent: list[int] = []      # every target the service has sent, in order
+        self.power_sent: list[bool] = []  # every power switch the service has sent, in order
 
     @property
     def own_reading(self) -> int:
@@ -64,4 +65,12 @@ class SimulatedHumidifier:
         self.room.advance()
         self.room.sent.append(target)
         self.room.target = target
+        return True
+
+    async def set_power(self, on: bool) -> bool:
+        if not self.room.reachable:
+            return False
+        self.room.advance()
+        self.room.power_sent.append(on)
+        self.room.power = on
         return True

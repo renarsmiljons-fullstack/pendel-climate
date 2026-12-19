@@ -2,8 +2,9 @@
 
 Keys are the ones the community Home Assistant integration uses for HU1509/HU1510.
 
-The service reads the status and changes one value only: the humidity target. It never sends the
-power key, because switching power makes the humidifier beep. There is no code here that can.
+The service reads the status and changes two values: the humidity target, which starts and stops
+the mist silently, and power. Switching power makes the humidifier beep, so the service sends it
+only at the edges of Auto's hours, when nobody sleeps (see `Service.tend`).
 
 The humidifier is slow now and then: an answer can take 20 to 30 seconds, and two requests in a
 row can be lost. So every call opens a fresh connection, has a timeout, sends its request once,
@@ -18,7 +19,7 @@ from dataclasses import dataclass
 
 from . import config
 
-POWER = "D03102"          # 1 on, 0 off. Read only.
+POWER = "D03102"          # 1 on, 0 off. Switching it beeps.
 TARGET = "D03128"         # target humidity, 30-70 in steps of 5
 MISTING = "D0310D"        # 0 idle, 1 or 2 misting
 HUMIDITY = "D03125"       # the humidifier's own humidity sensor. It swings by 15 points: never used for control.
@@ -78,6 +79,12 @@ class PhilipsHumidifier:
 
         async def post(client):   # the package would otherwise send the same change up to 6 times
             return await client.set_control_values({TARGET: target}, retry_count=0, resync=False)
+        return bool(await self._with_client(post))
+
+    async def set_power(self, on: bool) -> bool:
+        """Switches the humidifier on or off, once. It beeps. False means no answer: read the status before trying again."""
+        async def post(client):
+            return await client.set_control_values({POWER: 1 if on else 0}, retry_count=0, resync=False)
         return bool(await self._with_client(post))
 
 

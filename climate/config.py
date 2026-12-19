@@ -18,14 +18,17 @@ NIGHT_START_HOUR = 18    # Stockholm time: Auto controls from this hour ...
 NIGHT_END_HOUR = 9       # ... until this hour the next morning
 RUN_SECONDS = 3 * 3600   # how long a run started from the board lasts
 
-# The service never switches the humidifier on or off: that makes it beep. It changes the
-# humidifier's own humidity target instead, which is silent and takes effect in about 30 seconds.
+# The service starts and stops the mist with the humidifier's own humidity target, which is silent
+# and takes effect in about 30 seconds. Switching power makes the humidifier beep, so Auto switches it
+# only at the edges of its hours: on when the night hours or a 3-hour run begin, off when they end.
+# Nobody sleeps then. It never switches power in the middle of the night.
 MIST_TARGET = 70         # % RH: this target on the humidifier starts the mist
 IDLE_TARGET = 30         # % RH: this target stops it (the lowest the humidifier accepts)
 
 SAMPLE_SECONDS = 300     # one reading per sensor is stored every 5 minutes
 SCAN_SECONDS = 60        # the longest Bluetooth listens each time. It stops when every sensor has been
                          # heard. A slow sensor broadcasts every 15 to 20 seconds; the radio is shared with Wi-Fi
+POWER_EDGE_SECONDS = 1800  # Auto switches power only this long after its hours begin or end, never later
 FRESH_SECONDS = 900      # a reading older than this is not trusted for control
 DEAF_ROUNDS = 3          # rounds in a row without hearing any sensor before the radio is switched off and on
 RADIO_RESET_SECONDS = 20 # how long switching the radio off and on may take

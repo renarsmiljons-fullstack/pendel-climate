@@ -6,7 +6,8 @@
   all. That never holds up the sensor loop or the answers to the board.
 
 Before every change the humidifier loop reads what the humidifier is set to, so it never sends
-the same change twice. It never switches the humidifier on or off.
+the same change twice. It switches the humidifier on or off only at the edges of Auto's hours:
+on when the night hours or a 3-hour run begin, off when they end. Switching power beeps.
 
 Sensors and humidifier are passed in, so the same loops run with real devices on the Pi and with
 simulated ones on a laptop and in the tests.
@@ -34,6 +35,8 @@ class Service:
         self.device = None          # the humidifier's last status, or None before its first answer
         self.silent_since = None    # when the first request of a row without an answer was sent
         self._unanswered = None     # a change whose answer was lost: (target, at, reason)
+        self._active_before = None  # whether Auto was in charge at the last round. None: just started
+        self._power_due = None      # a power switch still to make: (on, when its edge was)
         self._loop = self._wake = None
 
     # ---------- What was chosen on the board ----------
@@ -158,8 +161,21 @@ class Service:
         if self.mode == "off" and status.target == config.IDLE_TARGET:
             self.store.set("idled", "1")
         self._note_misting(status.misting, now)
+        active = hours.is_night(now) or self.run_until(now) is not None
+        edge = control.power_edge(self.mode, bool(self.cfg.sensors), self._active_before, active)
+        self._active_before = active
+        if edge is not None:
+            self._power_due = (edge, now)
+        if self._power_due is not None:
+            on, since = self._power_due
+            if self.mode != "auto" or now - since > config.POWER_EDGE_SECONDS or status.power == on:
+                self._power_due = None      # done, given up on, or switched by hand already
+            elif on:                        # on first: nothing else can be changed while it is off
+                return True, await self._switch(status, True)
         decision = self._decide(now, status)
         if decision.target is None:
+            if self._power_due is not None:  # off once the mist has been stopped
+                return True, await self._switch(status, False)
             return True, False
         if await self.humidifier.set_target(decision.target):
             self._changed(decision.target, now, decision.reason)
@@ -169,6 +185,14 @@ class Service:
         else:
             self._unanswered = (decision.target, now, decision.reason)
         return True, True
+
+    async def _switch(self, status, on: bool) -> bool:
+        """Switches power once. A lost answer is retried after the next status read, until POWER_EDGE_SECONDS."""
+        if await self.humidifier.set_power(on):
+            self._power_due = None
+            self.device = dataclasses.replace(status, power=on)
+            _log(f"Humidifier switched {'on' if on else 'off'}: Auto's hours {'began' if on else 'ended'}")
+        return True
 
     async def step(self) -> None:
         """One round of each kind, one after the other: for the simulator and the tests."""

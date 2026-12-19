@@ -4,7 +4,7 @@ import itertools
 import pytest
 
 from climate import config
-from climate.control import MODES, decide
+from climate.control import MODES, decide, power_edge
 from climate.humidifier import Status
 
 LONG_AGO = 3600
@@ -116,3 +116,22 @@ def test_every_decision_is_one_of_the_two_targets_or_nothing():
 def test_an_unknown_humidifier_gets_nothing_but_the_state_is_still_told():
     assert auto({1: 35, 2: 35}, None) == (None, "raising")
     assert auto({1: 35, 2: 35}, None, active=False) == (None, "resting")
+
+
+# A1: power is switched only at the edges of Auto's hours
+def test_power_edge_switches_on_when_autos_hours_begin_and_off_when_they_end():
+    assert power_edge("auto", True, False, True) is True
+    assert power_edge("auto", True, True, False) is False
+
+
+def test_power_edge_leaves_power_alone_inside_the_hours_and_after_a_start():
+    assert power_edge("auto", True, True, True) is None
+    assert power_edge("auto", True, False, False) is None
+    assert power_edge("auto", True, None, True) is None        # just started, in the night: no beep
+    assert power_edge("auto", True, None, False) is None
+
+
+def test_power_edge_never_switches_in_manual_off_or_without_sensors():
+    for mode in ("manual", "off"):
+        assert power_edge(mode, True, False, True) is None and power_edge(mode, True, True, False) is None
+    assert power_edge("auto", False, False, True) is None

@@ -1,7 +1,7 @@
 """Decides what to tell the humidifier. Pure: no clock, no network, no database.
 
-The only thing the service ever changes is the humidifier's humidity target: MIST_TARGET starts
-the mist and IDLE_TARGET stops it. It never switches the humidifier on or off.
+The humidifier's humidity target starts and stops the mist: MIST_TARGET starts it and IDLE_TARGET
+stops it. Power is switched only at the edges of Auto's hours (`power_edge`), because it beeps.
 
 The rules, in order:
 1. No sensors configured: send nothing, in any mode.
@@ -23,6 +23,17 @@ from dataclasses import dataclass
 from . import config
 
 MODES = ("auto", "manual", "off")
+
+
+def power_edge(mode: str, configured: bool, active_before: bool | None, active_now: bool) -> bool | None:
+    """Whether to switch the humidifier on (True) or off (False) now, or None: leave power alone.
+
+    Auto switches it on when its hours begin (the night hours or a 3-hour run) and off when they end.
+    Only at that edge: active_before None means the service has just started, which is no edge, so a
+    restart in the night never switches power. Manual, Off and no sensors never switch power."""
+    if mode != "auto" or not configured or active_before is None or active_before == active_now:
+        return None
+    return active_now
 
 
 @dataclass(frozen=True)
